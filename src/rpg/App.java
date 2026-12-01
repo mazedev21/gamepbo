@@ -4,6 +4,7 @@ import java.awt.GraphicsEnvironment;
 import java.util.Random;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import rpg.exception.RpgException;
 import rpg.model.Character;
 import rpg.model.Difficulty;
 import rpg.model.Mage;
@@ -120,15 +121,19 @@ public class App {
 
         int[] actions = {1, 2, 2, 1};
         int idx = 0;
-        while (!battleService.isBattleOver(hero, monster)) {
-            int choice = actions[idx % actions.length];
-            idx++;
-            battleService.executePlayerAction(hero, monster, choice);
-            if (battleService.isBattleOver(hero, monster)) {
-                break;
+        try {
+            while (!battleService.isBattleOver(hero, monster)) {
+                int choice = actions[idx % actions.length];
+                idx++;
+                battleService.executePlayerAction(hero, monster, choice);
+                if (battleService.isBattleOver(hero, monster)) {
+                    break;
+                }
+                battleService.executeEnemyTurn(monster, hero);
             }
-            battleService.executeEnemyTurn(monster, hero);
+            battleService.concludeBattle(hero, monster);
+        } catch (RpgException ex) {
+            System.err.println("Kesalahan bisnis saat simulasi: " + ex.getMessage());
         }
-        battleService.concludeBattle(hero, monster);
     }
 }

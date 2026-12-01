@@ -28,6 +28,7 @@ import javax.swing.JPanel;
  * </ul>
  */
 public class AvatarPanel extends JPanel {
+    private static final long serialVersionUID = 1L;
 
     /**
      * Jenis peran visual karakter yang digambar pada panel avatar.
@@ -55,6 +56,7 @@ public class AvatarPanel extends JPanel {
     private boolean defeated = false;
     private String captionText = "";
 
+    @SuppressWarnings("this-escape")
     public AvatarPanel(AvatarType avatarType, int width, int height) {
         this.avatarType = (avatarType != null) ? avatarType : AvatarType.WARRIOR;
         setPreferredSize(new Dimension(width, height));

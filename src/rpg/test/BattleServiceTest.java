@@ -1,6 +1,8 @@
 package rpg.test;
 
 import java.util.Random;
+import rpg.exception.InvalidActionException;
+import rpg.exception.RpgException;
 import rpg.model.Character;
 import rpg.model.Difficulty;
 import rpg.model.Mage;
@@ -18,7 +20,7 @@ public class BattleServiceTest {
 
     private static int passedCount = 0;
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws RpgException {
         BattleDisplay silentDisplay = new BattleDisplay() {
             @Override
             public void showMessage(String m) {}
@@ -54,7 +56,8 @@ public class BattleServiceTest {
             boolean gagalSesuaiAturan = false;
             try {
                 svc.executePlayerAction(hero, monster, invalidChoice);
-            } catch (IllegalArgumentException e) {
+            } catch (InvalidActionException e) {
+                cek(e.getInvalidChoice() == invalidChoice, "Exception harus menyimpan pilihan tidak valid");
                 gagalSesuaiAturan = true;
             }
             cek(gagalSesuaiAturan, "Pilihan aksi " + invalidChoice + " harus ditolak");

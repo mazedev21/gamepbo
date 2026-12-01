@@ -27,16 +27,27 @@ Selain aktor **Pemain**, terdapat aktor **Pengelola Permainan** yang dapat menye
 ├── docs/
 │   ├── DOKUMENTASI_PBO.md          # Penjelasan lengkap penerapan konsep PBO & pemetaan KF/KNF
 │   ├── class-diagram-v3.puml       # Sumber PlantUML Class Diagram v3
+│   ├── class-diagram-v4.puml       # Sumber PlantUML Class Diagram v4
 │   └── use-case-diagram.puml       # Sumber PlantUML Use Case Diagram
+├── lib/
+│   └── junit-platform-console-standalone-1.11.3.jar # Runner JUnit 5 (khusus pengujian v4)
 └── src/
     └── rpg/
         ├── App.java                # Entry point aplikasi & perakitan Dependency Injection
+        ├── exception/
+        │   ├── RpgException.java           # Induk checked exception bisnis (v4)
+        │   ├── InvalidActionException.java # Exception pilihan aksi invalid (v4)
+        │   └── BattleStateException.java   # Exception aksi pada karakter tumbang (v4)
         ├── model/
         │   ├── Character.java      # Abstract class induk semua karakter
         │   ├── Warrior.java        # Subkelas Character (HP: 140, Attack: 20, Power Strike)
         │   ├── Mage.java           # Subkelas Character (HP: 100, Attack: 28, Fireball)
         │   ├── Monster.java        # Subkelas Character (Statistik mengikuti Difficulty)
-        │   └── Difficulty.java     # Enum tingkat kesulitan (MUDAH, NORMAL, SULIT)
+        │   ├── Difficulty.java     # Enum tingkat kesulitan (MUDAH, NORMAL, SULIT)
+        │   └── TurnRecord.java     # Catatan giliran dengan equals & hashCode (v4)
+        ├── repository/
+        │   ├── Repository.java           # Interface generik Repository<T, ID> (v4)
+        │   └── InMemoryRepository.java   # Implementasi LinkedHashMap + Optional<T> (v4)
         ├── skill/
         │   ├── Skill.java          # Interface kontrak jurus spesial
         │   ├── PowerStrike.java    # Implementasi Skill milik Warrior (2 x Attack)
@@ -45,27 +56,28 @@ Selain aktor **Pemain**, terdapat aktor **Pengelola Permainan** yang dapat menye
         ├── service/
         │   ├── GameSettings.java   # State pengaturan tingkat kesulitan
         │   ├── SettingsService.java# Service pengaturan tingkat kesulitan (KF-11, KF-12)
-        │   └── BattleService.java  # Service logika pertarungan bergiliran (KF-04 s.d. KF-10)
+        │   └── BattleService.java  # Service logika pertarungan & riwayat repository
         ├── ui/
         │   ├── BattleDisplay.java  # Interface kontrak tampilan pertarungan
         │   ├── SwingDisplay.java   # Antarmuka GUI berbasis Java Swing (javax.swing)
         │   ├── AvatarPanel.java    # Grafik vektor 2D karakter (Warrior, Mage, Monster) & efek skill
         │   └── SkillIcon.java      # Ikon vektor 2D jurus spesial (implements javax.swing.Icon)
         └── test/
-            ├── BattleServiceTest.java   # Pengujian otomatis BattleService & pilar PBO
-            └── SettingsServiceTest.java # Pengujian otomatis SettingsService
+            ├── BattleServiceTest.java     # Pengujian CLI BattleService (TC-01 s.d. TC-07)
+            ├── SettingsServiceTest.java   # Pengujian CLI SettingsService (TC-08 s.d. TC-10)
+            └── HerosRegretJUnitTest.java  # 18 kasus uji JUnit 5 (15 unit + 3 integrasi)
 ```
 
 ---
 
 ## Cara Kompilasi dan Menjalankan Program (Linux Ubuntu)
 
-Pastikan JDK (Java Development Kit) sudah terpasang di sistem Anda. Tidak diperlukan pustaka eksternal apa pun.
+Pastikan JDK (Java Development Kit) sudah terpasang di sistem Anda. Aplikasi utama berjalan tanpa pustaka eksternal; `lib/junit-platform-console-standalone-1.11.3.jar` hanya digunakan untuk menjalankan pengujian JUnit 5.
 
 ### 1. Kompilasi Seluruh Kode Sumber
 ```bash
 mkdir -p out
-javac -d out $(find src -name "*.java")
+javac -Xlint:all -cp lib/junit-platform-console-standalone-1.11.3.jar -d out $(find src -name "*.java")
 ```
 
 ### 2. Menjalankan Aplikasi GUI (Java Swing)
@@ -73,10 +85,11 @@ javac -d out $(find src -name "*.java")
 java -cp out rpg.App
 ```
 
-### 3. Menjalankan Pengujian Otomatis (Unit Tests)
+### 3. Menjalankan Pengujian Otomatis (CLI & JUnit 5)
 ```bash
 java -cp out rpg.test.BattleServiceTest
 java -cp out rpg.test.SettingsServiceTest
+java -jar lib/junit-platform-console-standalone-1.11.3.jar execute --class-path out --scan-class-path
 ```
 
 ### 4. Menjalankan Simulasi Pertarungan di Konsol (Headless Demo)

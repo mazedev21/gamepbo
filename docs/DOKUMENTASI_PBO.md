@@ -11,12 +11,20 @@ Untuk menghindari *anti-pattern* "satu kelas `Main` berisi seluruh logika (*God 
 
 ```
 src/rpg/
+├── exception/             # Lapisan Exception Khusus Kesalahan Bisnis (v4)
+│   ├── RpgException.java          # Induk checked exception aplikasi
+│   ├── InvalidActionException.java # Exception pilihan aksi di luar 1/2
+│   └── BattleStateException.java   # Exception aksi pada karakter tumbang (0 HP)
 ├── model/                 # Lapisan Domain / Entitas Data & Aturan Bisnis Dasar
 │   ├── Character.java     # «abstract» class induk seluruh petarung
 │   ├── Warrior.java       # Subkelas Character (HP tinggi, skill PowerStrike)
 │   ├── Mage.java          # Subkelas Character (Attack tinggi, skill Fireball)
 │   ├── Monster.java       # Subkelas Character (Statistik mengikuti Difficulty)
-│   └── Difficulty.java    # «enum» tingkat kesulitan (MUDAH, NORMAL, SULIT)
+│   ├── Difficulty.java    # «enum» tingkat kesulitan (MUDAH, NORMAL, SULIT)
+│   └── TurnRecord.java    # Entitas catatan giliran dengan equals() & hashCode() (v4)
+├── repository/            # Lapisan Penyimpanan Generik & Collection (v4)
+│   ├── Repository.java            # «interface» generik Repository<T, ID>
+│   └── InMemoryRepository.java    # Implementasi berbasis LinkedHashMap & Optional<T>
 ├── skill/                 # Lapisan Kontrak & Implementasi Variasi Jurus
 │   ├── Skill.java         # «interface» kontrak jurus spesial
 │   ├── PowerStrike.java   # Implementasi Skill milik Warrior
@@ -30,10 +38,11 @@ src/rpg/
 ├── service/               # Lapisan Logika Aplikasi / Use Case (Service Layer)
 │   ├── GameSettings.java  # Penyimpan state tingkat kesulitan
 │   ├── SettingsService.java # Layanan pengaturan kesulitan (Aktor: Pengelola Permainan)
-│   └── BattleService.java # Layanan pengatur alur giliran & pertarungan (Aktor: Pemain)
-├── test/                  # Lapisan Pengujian Otomatis Tanpa Pustaka Eksternal
-│   ├── BattleServiceTest.java   # Kode uji fitur pertarungan & pilar PBO
-│   └── SettingsServiceTest.java # Kode uji fitur pengaturan kesulitan
+│   └── BattleService.java # Layanan pengatur alur giliran, riwayat repository, & ringkasan TreeMap
+├── test/                  # Lapisan Pengujian Otomatis (CLI + JUnit 5)
+│   ├── BattleServiceTest.java     # Uji CLI partisi & nilai batas (TC-01 s.d. TC-07)
+│   ├── SettingsServiceTest.java   # Uji CLI pengaturan kesulitan (TC-08 s.d. TC-10)
+│   └── HerosRegretJUnitTest.java  # 18 kasus uji JUnit 5 (15 unit + 3 integrasi)
 └── App.java               # Titik masuk (Entry Point) & Perakitan Objek (Dependency Injection)
 ```
 
@@ -253,3 +262,21 @@ Untuk menampilkan visual karakter (**Warrior**, **Mage**, **Monster**) serta efe
 | **KNF-03** | **Keandalan** | Tombol aksi otomatis dinonaktifkan (`setEnabled(false)`) saat giliran monster atau saat pertarungan usai; nama karakter kosong ditangani dengan `JOptionPane` peringatan tanpa menghentikan aplikasi. |
 | **KNF-04** | **Pemeliharaan** | Dibuktikan langsung pada `BattleServiceTest` (Skenario 4): penambahan skill baru `Thunder Bolt` dan karakter `Paladin` berjalan mulus tanpa mengubah satu baris pun di `BattleService`. |
 | **KNF-05** | **Portabilitas** | Menggunakan 100% pustaka standar Java SE (`javax.swing`, `java.awt`, `java.util`) dengan `CrossPlatformLookAndFeel` sehingga tampil konsisten di Linux Ubuntu maupun OS lain. |
+
+---
+
+## 5. Pengujian, Penanganan Kesalahan, & Peningkatan Kualitas (v4)
+
+Pada tahap **Pengujian v4**, proyek ditingkatkan dengan penambahan:
+1. **Exception Khusus Bisnis (`rpg.exception`):**
+   - `RpgException` (induk *checked exception*), `InvalidActionException` (menyimpan `invalidChoice`), dan `BattleStateException` (menyimpan `characterName` dan `currentHp`).
+   - Seluruh exception bisnis ditangani secara eksplisit di `SwingDisplay` (menampilkan dialog `JOptionPane`) dan `App.runConsoleDemo()` tanpa blok `catch` kosong.
+2. **Collection & Generics (`rpg.repository` & `TurnRecord`):**
+   - Interface generik `Repository<T, ID>` dan implementasi `InMemoryRepository<T, ID>` berbasis `LinkedHashMap` dan `Optional<T>`.
+   - `TurnRecord` mengimplementasikan `equals()` dan `hashCode()` berbasis `sequenceId` agar aman disimpan di `HashSet`/`Map`.
+   - `BattleService` mencatat skill unik ke `Set<String>` (`HashSet`) dan ringkasan damage terurut alfabetis menggunakan `TreeMap` melalui Java Stream (`Collectors.groupingBy`).
+3. **Refactoring & 0 Compiler Warnings:**
+   - Memperbaiki 2 peringatan `javac -Xlint:all` pada `AvatarPanel.java` (`serialVersionUID = 1L` dan `@SuppressWarnings("this-escape")`).
+   - Mengekstrak method `executeSingleAttack(...)` di `BattleService` untuk menghilangkan duplikasi antara giliran pemain dan monster.
+4. **Pengujian JUnit 5 (`src/rpg/test/HerosRegretJUnitTest.java`):**
+   - **18 kasus uji JUnit 5 lulus (15 uji unit partisi/nilai batas + 3 uji integrasi)** menggunakan `@Test`, `@ParameterizedTest`, `@CsvSource`, `@BeforeEach`, `assertThrows`, dan `assertAll`.

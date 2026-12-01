@@ -1,0 +1,140 @@
+@startuml class-diagram-v4
+skinparam classAttributeIconSize 0
+skinparam monochrome false
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+title Class Diagram v4 — "Hero's Regret: Rescue Gone Wrong" (Tim Expert Izin Lewat)
+
+package "rpg.exception" {
+    class RpgException {
+        + RpgException(message : String)
+        + RpgException(message : String, cause : Throwable)
+    }
+
+    class InvalidActionException {
+        - invalidChoice : int
+        + InvalidActionException(invalidChoice : int)
+        + getInvalidChoice() : int
+    }
+
+    class BattleStateException {
+        - characterName : String
+        - currentHp : int
+        + BattleStateException(message : String, characterName : String, currentHp : int)
+        + getCharacterName() : String
+        + getCurrentHp() : int
+    }
+}
+
+package "rpg.repository" {
+    interface "Repository<T, ID>" as Repository <<interface>> {
+        + save(entity : T) : void
+        + findById(id : ID) : Optional<T>
+        + findAll() : List<T>
+        + count() : int
+        + clear() : void
+    }
+
+    class "InMemoryRepository<T, ID>" as InMemoryRepository {
+        - storage : Map<ID, T>
+        - idExtractor : Function<T, ID>
+        + InMemoryRepository(idExtractor : Function<T, ID>)
+        + save(entity : T) : void
+        + findById(id : ID) : Optional<T>
+        + findAll() : List<T>
+        + count() : int
+        + clear() : void
+    }
+}
+
+package "rpg.model" {
+    enum Difficulty <<enumeration>> {
+        MUDAH
+        NORMAL
+        SULIT
+    }
+
+    abstract class Character <<abstract>> {
+        - name : String
+        - maxHp : int
+        - attack : int
+        - skill : Skill
+        - hp : int
+        + takeDamage(dmg : int) : void
+        + basicAttack(target : Character) : int
+        + specialAttack(target : Character) : int
+        + isAlive() : boolean
+        + {abstract} getRole() : String
+    }
+
+    class Warrior
+    class Mage
+    class Monster
+    class TurnRecord {
+        - sequenceId : int
+        - turnNumber : int
+        - actorName : String
+        - targetName : String
+        - actionName : String
+        - damage : int
+        - targetRemainingHp : int
+        + equals(o : Object) : boolean
+        + hashCode() : int
+    }
+}
+
+package "rpg.skill" {
+    interface Skill <<interface>>
+    class PowerStrike
+    class Fireball
+    class MonsterSmash
+}
+
+package "rpg.service" {
+    class GameSettings
+    class SettingsService
+    class BattleService {
+        - display : BattleDisplay
+        - turnRepository : Repository<TurnRecord, Integer>
+        - usedSkills : Set<String>
+        + executePlayerAction(player : Character, enemy : Character, choice : int) : int
+        + executeEnemyTurn(enemy : Character, player : Character) : int
+        + getTurnHistory() : List<TurnRecord>
+        + getUsedSkills() : Set<String>
+        + getDamageSummaryByActor() : Map<String, Integer>
+    }
+}
+
+package "rpg.ui" {
+    interface BattleDisplay <<interface>>
+    class SwingDisplay
+    class AvatarPanel
+    class SkillIcon
+}
+
+RpgException <|-- InvalidActionException
+RpgException <|-- BattleStateException
+Repository <|.. InMemoryRepository
+
+Character <|-- Warrior
+Character <|-- Mage
+Character <|-- Monster
+Character o--> "1" Skill
+
+Skill <|.. PowerStrike
+Skill <|.. Fireball
+Skill <|.. MonsterSmash
+
+BattleDisplay <|.. SwingDisplay
+SwingDisplay *--> "2.." AvatarPanel
+SwingDisplay ..> SkillIcon
+SwingDisplay ..> RpgException : menangani >
+
+SettingsService --> "1" GameSettings
+GameSettings --> "1" Difficulty
+BattleService --> "1" BattleDisplay
+BattleService --> "1" Repository : menyimpan TurnRecord >
+BattleService ..> InvalidActionException : melempar >
+BattleService ..> BattleStateException : melempar >
+@enduml

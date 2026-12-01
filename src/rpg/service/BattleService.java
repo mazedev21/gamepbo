@@ -1,48 +1,62 @@
 package rpg.service;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import rpg.exception.BattleStateException;
+import rpg.exception.InvalidActionException;
 import rpg.model.Character;
+import rpg.model.TurnRecord;
+import rpg.repository.InMemoryRepository;
+import rpg.repository.Repository;
 import rpg.ui.BattleDisplay;
 
 /**
  * Kelas {@code BattleService} mengelola logika alur pertarungan bergiliran
- * satu lawan satu antara pahlawan pemain dan monster (KF-04 s.d. KF-10).
- *
- * <p><b>Penerapan Konsep PBO (Sub-bab 11.3.4 Proposal):</b></p>
- * <ul>
- *   <li><b>Dependency Injection & DIP:</b> Menerima objek {@link BattleDisplay}
- *       melalui konstruktor sehingga logika pertarungan tidak terikat pada
- *       komponen GUI tertentu.</li>
- *   <li><b>Polymorphism:</b> Method {@link #executePlayerAction(Character, Character, int)}
- *       dan {@link #executeEnemyTurn(Character, Character)} menerima parameter
- *       bertipe abstrak {@link Character}, sehingga dapat bekerja untuk
- *       {@code Warrior}, {@code Mage}, maupun subkelas {@code Character} baru
- *       di masa depan tanpa mengubah {@code BattleService} (memenuhi KNF-04).</li>
- *   <li><b>Encapsulation:</b> Penghitung {@code turns} dan {@code totalPlayerDamage}
- *       dijaga {@code private} dan hanya dimodifikasi melalui eksekusi giliran yang sah.</li>
- * </ul>
+ * satu lawan satu antara pahlawan pemain dan monster (KF-04 s.d. KF-10),
+ * serta mencatat riwayat giliran ke dalam {@link Repository} generik (v4).
  */
 public class BattleService {
     private static final double MONSTER_SKILL_CHANCE = 0.20; // KF-08: peluang 20% skill spesial
 
     private final BattleDisplay display;
     private final Random random;
+    private final Repository<TurnRecord, Integer> turnRepository;
+    private final Set<String> usedSkills = new HashSet<>();
     private int turns = 0;
+    private int sequenceCounter = 0;
     private int totalPlayerDamage = 0;
 
     public BattleService(BattleDisplay display) {
-        this(display, new Random());
+        this(display, new Random(), new InMemoryRepository<>(TurnRecord::getSequenceId));
     }
 
     public BattleService(BattleDisplay display, Random random) {
+        this(display, random, new InMemoryRepository<>(TurnRecord::getSequenceId));
+    }
+
+    public BattleService(
+        BattleDisplay display,
+        Random random,
+        Repository<TurnRecord, Integer> turnRepository
+    ) {
         if (display == null) {
             throw new IllegalArgumentException("Display wajib ada");
         }
         if (random == null) {
             throw new IllegalArgumentException("Random generator tidak boleh null");
         }
+        if (turnRepository == null) {
+            throw new IllegalArgumentException("Repository riwayat giliran tidak boleh null");
+        }
         this.display = display;
         this.random = random;
+        this.turnRepository = turnRepository;
     }
 
     /**
@@ -52,31 +66,20 @@ public class BattleService {
      * @param enemy  karakter monster lawan
      * @param choice pilihan aksi: {@code 1} untuk Serangan Biasa, {@code 2} untuk Skill Spesial
      * @return jumlah damage yang diberikan pemain kepada musuh
+     * @throws InvalidActionException jika pilihan aksi di luar 1 atau 2
+     * @throws BattleStateException   jika pemain atau musuh sudah tumbang
      */
-    public int executePlayerAction(Character player, Character enemy, int choice) {
-        validateCombatants(player, enemy);
+    public int executePlayerAction(Character player, Character enemy, int choice)
+        throws InvalidActionException, BattleStateException {
+        validateActiveCombatants(player, enemy);
         if (choice != 1 && choice != 2) {
-            throw new IllegalArgumentException("Pilihan aksi harus 1 atau 2");
+            throw new InvalidActionException(choice);
         }
 
         turns++;
-        int dmg;
-        String actionName;
-        if (choice == 1) {
-            dmg = player.basicAttack(enemy);
-            actionName = "Serangan Biasa";
-        } else {
-            dmg = player.specialAttack(enemy);
-            actionName = "Skill Spesial [" + player.getSkillName() + "]";
-        }
-
+        boolean useSpecial = (choice == 2);
+        int dmg = executeSingleAttack(player, enemy, useSpecial, "Pemain");
         totalPlayerDamage += dmg;
-        display.showMessage(
-            "[Giliran " + turns + " - Pemain] " + player.getName() + " (" + player.getRole() + ") "
-            + "menggunakan " + actionName + " -> memberi " + dmg + " damage ke " + enemy.getName()
-            + "! (HP " + enemy.getName() + ": " + enemy.getHp() + "/" + enemy.getMaxHp() + ")"
-        );
-        display.showHpBar(enemy);
         return dmg;
     }
 
@@ -87,68 +90,95 @@ public class BattleService {
      * @param enemy  karakter monster
      * @param player karakter pahlawan pemain
      * @return jumlah damage yang diberikan monster kepada pemain
+     * @throws BattleStateException jika monster atau pemain sudah tumbang
      */
-    public int executeEnemyTurn(Character enemy, Character player) {
-        validateCombatants(player, enemy);
-        if (!enemy.isAlive()) {
-            return 0;
-        }
-
+    public int executeEnemyTurn(Character enemy, Character player) throws BattleStateException {
+        validateActiveCombatants(player, enemy);
         boolean useSpecial = random.nextDouble() < MONSTER_SKILL_CHANCE;
-        int dmg;
-        String actionDesc;
-        if (useSpecial) {
-            dmg = enemy.specialAttack(player);
-            actionDesc = "Skill Spesial [" + enemy.getSkillName() + "] (Peluang 20% aktif!)";
-        } else {
-            dmg = enemy.basicAttack(player);
-            actionDesc = "Serangan Biasa";
-        }
-
-        display.showMessage(
-            "[Giliran " + turns + " - Musuh] " + enemy.getName() + " membalas dengan "
-            + actionDesc + " -> memberi " + dmg + " damage ke " + player.getName()
-            + "! (HP " + player.getName() + ": " + player.getHp() + "/" + player.getMaxHp() + ")"
-        );
-        display.showHpBar(player);
-        return dmg;
+        return executeSingleAttack(enemy, player, useSpecial, "Musuh");
     }
 
     /**
-     * Memeriksa apakah pertarungan sudah berakhir (salah satu karakter HP-nya 0) (KF-04, KF-09).
-     *
-     * @param player karakter pemain
-     * @param enemy  karakter musuh
-     * @return {@code true} jika pertarungan telah selesai
+     * Helper hasil refactoring (Extract Method) untuk mengeksekusi serangan,
+     * mencatat riwayat ke repository, memperbarui log dan bar HP secara konsisten.
      */
+    private int executeSingleAttack(
+        Character actor,
+        Character target,
+        boolean useSpecial,
+        String actorTag
+    ) {
+        int dmg;
+        String actionName;
+        if (useSpecial) {
+            dmg = actor.specialAttack(target);
+            actionName = "Skill Spesial [" + actor.getSkillName() + "]";
+            usedSkills.add(actor.getSkillName());
+        } else {
+            dmg = actor.basicAttack(target);
+            actionName = "Serangan Biasa";
+        }
+
+        sequenceCounter++;
+        turnRepository.save(new TurnRecord(
+            sequenceCounter,
+            turns,
+            actor.getName(),
+            target.getName(),
+            actionName,
+            dmg,
+            target.getHp()
+        ));
+
+        display.showMessage(
+            "[Giliran " + turns + " - " + actorTag + "] " + actor.getName() + " (" + actor.getRole() + ") "
+            + "menggunakan " + actionName + " -> memberi " + dmg + " damage ke " + target.getName()
+            + "! (HP " + target.getName() + ": " + target.getHp() + "/" + target.getMaxHp() + ")"
+        );
+        display.showHpBar(target);
+        return dmg;
+    }
+
     public boolean isBattleOver(Character player, Character enemy) {
         validateCombatants(player, enemy);
         return !player.isAlive() || !enemy.isAlive();
     }
 
-    /**
-     * Menampilkan narasi akhir dan ringkasan pertarungan pada {@link BattleDisplay} (KF-09, KF-10).
-     *
-     * @param player karakter pemain
-     * @param enemy  karakter musuh
-     */
     public void concludeBattle(Character player, Character enemy) {
         validateCombatants(player, enemy);
         boolean playerWon = player.isAlive() && !enemy.isAlive();
         display.showSummary(turns, totalPlayerDamage, playerWon);
     }
 
-    /**
-     * Mereset statistik giliran dan total damage sebelum memulai pertarungan baru (KF-13).
-     */
     public void resetBattleStats() {
         this.turns = 0;
+        this.sequenceCounter = 0;
         this.totalPlayerDamage = 0;
+        this.usedSkills.clear();
+        this.turnRepository.clear();
     }
 
     private void validateCombatants(Character player, Character enemy) {
         if (player == null || enemy == null) {
             throw new IllegalArgumentException("Karakter pemain dan musuh tidak boleh null");
+        }
+    }
+
+    private void validateActiveCombatants(Character player, Character enemy) throws BattleStateException {
+        validateCombatants(player, enemy);
+        if (!player.isAlive()) {
+            throw new BattleStateException(
+                "Aksi gagal: pahlawan " + player.getName() + " sudah tumbang",
+                player.getName(),
+                player.getHp()
+            );
+        }
+        if (!enemy.isAlive()) {
+            throw new BattleStateException(
+                "Aksi gagal: monster " + enemy.getName() + " sudah tumbang",
+                enemy.getName(),
+                enemy.getHp()
+            );
         }
     }
 
@@ -158,5 +188,26 @@ public class BattleService {
 
     public int getTotalPlayerDamage() {
         return totalPlayerDamage;
+    }
+
+    public List<TurnRecord> getTurnHistory() {
+        return turnRepository.findAll();
+    }
+
+    public Set<String> getUsedSkills() {
+        return Collections.unmodifiableSet(usedSkills);
+    }
+
+    /**
+     * Menghitung total damage yang dihasilkan masing-masing pelaku menggunakan Stream
+     * dan {@link TreeMap} agar kunci nama pelaku terurut alfabetis.
+     */
+    public Map<String, Integer> getDamageSummaryByActor() {
+        return turnRepository.findAll().stream()
+            .collect(Collectors.groupingBy(
+                TurnRecord::getActorName,
+                TreeMap::new,
+                Collectors.summingInt(TurnRecord::getDamage)
+            ));
     }
 }

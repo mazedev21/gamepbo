@@ -34,6 +34,7 @@ import javax.swing.text.AbstractDocument;
 import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DocumentFilter;
+import rpg.exception.RpgException;
 import rpg.model.Character;
 import rpg.model.Difficulty;
 import rpg.model.Mage;
@@ -911,54 +912,74 @@ public class SwingDisplay implements BattleDisplay {
         playerAvatarPanel.clearEffect();
 
         // 1. Giliran Pemain & Efek Grafik pada Avatar Monster
-        int playerDmg = battleService.executePlayerAction(currentPlayer, currentEnemy, choice);
-        ActionEffect playerVisualEffect;
-        if (choice == 1) {
-            playerVisualEffect = ActionEffect.BASIC_SLASH;
-        } else if ("Mage".equalsIgnoreCase(currentPlayer.getRole())) {
-            playerVisualEffect = ActionEffect.FIREBALL;
-        } else {
-            playerVisualEffect = ActionEffect.POWER_STRIKE;
-        }
-        enemyAvatarPanel.triggerEffect(playerVisualEffect, playerDmg);
-
-        if (battleService.isBattleOver(currentPlayer, currentEnemy)) {
-            enemyAvatarPanel.setDefeated(true);
-            battleService.concludeBattle(currentPlayer, currentEnemy);
-            scheduleEffectClear(enemyAvatarPanel, 450);
-            return;
-        }
-
-        turnStatusBanner.setText(currentEnemy.getName() + " bersiap membalas serangan...");
-
-        // 2. Jeda 450 ms sebelum Monster membalas agar efek serangan pemain terlihat jelas
-        turnDelayTimer = new Timer(450, e -> {
-            if (currentPlayer == null || currentEnemy == null || battleService.isBattleOver(currentPlayer, currentEnemy)) {
-                return;
+        try {
+            int playerDmg = battleService.executePlayerAction(currentPlayer, currentEnemy, choice);
+            ActionEffect playerVisualEffect;
+            if (choice == 1) {
+                playerVisualEffect = ActionEffect.BASIC_SLASH;
+            } else if ("Mage".equalsIgnoreCase(currentPlayer.getRole())) {
+                playerVisualEffect = ActionEffect.FIREBALL;
+            } else {
+                playerVisualEffect = ActionEffect.POWER_STRIKE;
             }
-            enemyAvatarPanel.clearEffect();
-
-            int enemyDmg = battleService.executeEnemyTurn(currentEnemy, currentPlayer);
-            ActionEffect enemyVisualEffect = (enemyDmg > currentEnemy.getAttack())
-                ? ActionEffect.MONSTER_SMASH
-                : ActionEffect.BASIC_SLASH;
-            playerAvatarPanel.triggerEffect(enemyVisualEffect, enemyDmg);
-            showMessage("----------------------------------------------------------------------");
+            enemyAvatarPanel.triggerEffect(playerVisualEffect, playerDmg);
 
             if (battleService.isBattleOver(currentPlayer, currentEnemy)) {
-                playerAvatarPanel.setDefeated(true);
+                enemyAvatarPanel.setDefeated(true);
                 battleService.concludeBattle(currentPlayer, currentEnemy);
-            } else {
-                btnBasicAttack.setEnabled(true);
-                btnSpecialSkill.setEnabled(true);
-                turnStatusBanner.setText(
-                    "Giliran ke-" + (battleService.getTurns() + 1) + ": Pilih aksi untuk " + currentPlayer.getName() + "!"
-                );
+                scheduleEffectClear(enemyAvatarPanel, 450);
+                return;
             }
-            scheduleEffectClear(playerAvatarPanel, 450);
-        });
-        turnDelayTimer.setRepeats(false);
-        turnDelayTimer.start();
+
+            turnStatusBanner.setText(currentEnemy.getName() + " bersiap membalas serangan...");
+
+            // 2. Jeda 450 ms sebelum Monster membalas agar efek serangan pemain terlihat jelas
+            turnDelayTimer = new Timer(450, e -> {
+                if (currentPlayer == null || currentEnemy == null || battleService.isBattleOver(currentPlayer, currentEnemy)) {
+                    return;
+                }
+                enemyAvatarPanel.clearEffect();
+
+                try {
+                    int enemyDmg = battleService.executeEnemyTurn(currentEnemy, currentPlayer);
+                    ActionEffect enemyVisualEffect = (enemyDmg > currentEnemy.getAttack())
+                        ? ActionEffect.MONSTER_SMASH
+                        : ActionEffect.BASIC_SLASH;
+                    playerAvatarPanel.triggerEffect(enemyVisualEffect, enemyDmg);
+                    showMessage("----------------------------------------------------------------------");
+
+                    if (battleService.isBattleOver(currentPlayer, currentEnemy)) {
+                        playerAvatarPanel.setDefeated(true);
+                        battleService.concludeBattle(currentPlayer, currentEnemy);
+                    } else {
+                        btnBasicAttack.setEnabled(true);
+                        btnSpecialSkill.setEnabled(true);
+                        turnStatusBanner.setText(
+                            "Giliran ke-" + (battleService.getTurns() + 1) + ": Pilih aksi untuk " + currentPlayer.getName() + "!"
+                        );
+                    }
+                    scheduleEffectClear(playerAvatarPanel, 450);
+                } catch (RpgException ex) {
+                    JOptionPane.showMessageDialog(
+                        frame,
+                        ex.getMessage(),
+                        "Kesalahan Giliran Monster",
+                        JOptionPane.ERROR_MESSAGE
+                    );
+                }
+            });
+            turnDelayTimer.setRepeats(false);
+            turnDelayTimer.start();
+        } catch (RpgException ex) {
+            JOptionPane.showMessageDialog(
+                frame,
+                ex.getMessage(),
+                "Kesalahan Aksi Pertarungan",
+                JOptionPane.ERROR_MESSAGE
+            );
+            btnBasicAttack.setEnabled(true);
+            btnSpecialSkill.setEnabled(true);
+        }
     }
 
     private void scheduleEffectClear(AvatarPanel panel, int delayMs) {
